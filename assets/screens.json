@@ -1,0 +1,150 @@
+[
+  {
+    "label": "Firefox",
+    "command": "установить firefox",
+    "lines": [
+      "blue|…  Ищу в Pacman…",
+      "ok|✓  Pacman    firefox",
+      "blue|…  Ищу в AUR…",
+      "muted|–  AUR       Пакет не найден",
+      "blue|…  Ищу в Flathub…",
+      "ok|✓  Flathub   org.mozilla.firefox",
+      "",
+      "text|Откуда установить firefox?",
+      "accent|  1   Pacman    firefox",
+      "accent|  2   Flathub   org.mozilla.firefox"
+    ],
+    "choices": [
+      [
+        "Pacman",
+        "firefox"
+      ],
+      [
+        "Flathub",
+        "org.mozilla.firefox"
+      ]
+    ]
+  },
+  {
+    "label": "Три источника",
+    "command": "установить demoapp",
+    "lines": [
+      "blue|…  Ищу в Pacman…",
+      "ok|✓  Pacman    demoapp",
+      "blue|…  Ищу в AUR…",
+      "ok|✓  AUR       demoapp",
+      "blue|…  Ищу в Flathub…",
+      "ok|✓  Flathub   org.example.DemoApp",
+      "",
+      "text|Откуда установить demoapp?",
+      "accent|  1   Pacman    demoapp",
+      "accent|  2   AUR       demoapp",
+      "accent|  3   Flathub   org.example.DemoApp"
+    ],
+    "choices": [
+      [
+        "Pacman",
+        "demoapp"
+      ],
+      [
+        "AUR",
+        "demoapp"
+      ],
+      [
+        "Flathub",
+        "org.example.DemoApp"
+      ]
+    ]
+  },
+  {
+    "label": "Только Flathub",
+    "command": "установить demoapp",
+    "lines": [
+      "blue|…  Ищу в Pacman…",
+      "muted|–  Pacman    Пакет не найден",
+      "blue|…  Ищу в AUR…",
+      "muted|–  AUR       Пакет не найден",
+      "blue|…  Ищу в Flathub…",
+      "ok|✓  Flathub   org.example.DemoApp",
+      "",
+      "accent|→  Начинаю установку из Flathub…",
+      "muted|   [вывод Flatpak]",
+      "ok|✓  Установлено · org.example.DemoApp"
+    ],
+    "choices": []
+  },
+  {
+    "label": "С флагом",
+    "command": "nebryx install firefox --pacman",
+    "lines": [
+      "blue|…  Ищу в Pacman…",
+      "ok|✓  Pacman    firefox",
+      "",
+      "accent|→  Начинаю установку из Pacman…",
+      "muted|   [вывод Pacman]",
+      "ok|✓  Установлено · firefox"
+    ],
+    "choices": []
+  },
+  {
+    "label": "Нет пакета",
+    "command": "установить demoapp",
+    "lines": [
+      "blue|…  Ищу в Pacman…",
+      "muted|–  Pacman    Пакет не найден",
+      "blue|…  Ищу в AUR…",
+      "muted|–  AUR       Пакет не найден",
+      "blue|…  Ищу в Flathub…",
+      "muted|–  Flathub   Пакет не найден",
+      "",
+      "bad|×  Пакет demoapp не найден.",
+      "text|   Проверь имя или выполни «найти demoapp»."
+    ],
+    "choices": []
+  },
+  {
+    "label": "Сбой сети",
+    "command": "установить demoapp",
+    "lines": [
+      "blue|…  Ищу в Pacman…",
+      "muted|–  Pacman    Пакет не найден",
+      "blue|…  Ищу в AUR…",
+      "warn|!  AUR       Нет ответа от сервера",
+      "blue|…  Ищу в Flathub…",
+      "muted|–  Flathub   Пакет не найден",
+      "",
+      "warn|!  Поиск неполный. Повтори проверку AUR.",
+      "text|   установить demoapp --aur"
+    ],
+    "choices": []
+  },
+  {
+    "label": "Поиск",
+    "command": "найти firefox",
+    "lines": [
+      "accent|   ИСТОЧНИК   ПАКЕТ",
+      "text|   Pacman     firefox",
+      "text|   Flathub    org.mozilla.firefox",
+      "",
+      "muted|   Для установки выполни «установить firefox»."
+    ],
+    "choices": []
+  },
+  {
+    "label": "Справка",
+    "command": "помощь",
+    "lines": [
+      "text|   установить ПАКЕТ     nebryx install PACKAGE",
+      "text|   удалить ПАКЕТ        nebryx remove PACKAGE",
+      "text|   найти СЛОВО          nebryx search TERM",
+      "text|   обновить             nebryx update",
+      "text|   очистить             nebryx clean",
+      "text|   список               nebryx list",
+      "text|   диагностика          nebryx doctor",
+      "text|   помощь               nebryx --help",
+      "",
+      "accent|   --pacman    --aur    --flathub"
+    ],
+    "choices": []
+  }
+]

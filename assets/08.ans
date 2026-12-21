@@ -1,0 +1,12 @@
+[38;2;187;155;255m~ ❯ [0mпомощь
+
+[38;2;229;228;240m   установить ПАКЕТ     nebryx install PACKAGE[0m
+[38;2;229;228;240m   удалить ПАКЕТ        nebryx remove PACKAGE[0m
+[38;2;229;228;240m   найти СЛОВО          nebryx search TERM[0m
+[38;2;229;228;240m   обновить             nebryx update[0m
+[38;2;229;228;240m   очистить             nebryx clean[0m
+[38;2;229;228;240m   список               nebryx list[0m
+[38;2;229;228;240m   диагностика          nebryx doctor[0m
+[38;2;229;228;240m   помощь               nebryx --help[0m
+
+[38;2;187;155;255m   --pacman    --aur    --flathub[0m
