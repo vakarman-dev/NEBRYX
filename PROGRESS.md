@@ -43,3 +43,11 @@ Russian entry points, scoped Flatpak and detailed help. Kept the PTY and
 existing 2.0 terminal output fixtures. Staged-tree test suite passed. A clean
 Debian 13 container resolved firefox-esr via trixie-security, simulated 122
 changes and blocked removal of bash. Next, driver policy and fixtures.
+
+## E · Driver policy
+
+Staged-tree suite passed including 11 driver fixtures. PCI and module probes
+reported no GPU in the development container. An unverified install plan was
+refused. No host drivers changed. First-time NVIDIA kernel module setup is
+manual when exact DKMS compatibility cannot be established. Next, backup
+validation, recovery plans and system integration.
