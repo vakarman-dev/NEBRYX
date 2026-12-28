@@ -35,6 +35,20 @@ def _record(ui, plans, start, code, status, message, preview=False):
     return result
 
 
+def _native(args):
+    # Inherit terminal prompts and editors. subprocess.run would call kill() on
+    # KeyboardInterrupt. Allow the foreground manager to finish its cleanup.
+    child = subprocess.Popen(args)
+    interrupted = False
+    while True:
+        try:
+            code = child.wait()
+            break
+        except KeyboardInterrupt:
+            interrupted = True
+    return 130 if interrupted else code
+
+
 def perform(ui, plans, dry_run, *, name="", confirm=True, verify=None, refresh=None):
     """Only call with freshly generated, trusted plans. Never replay a log or import."""
     if not plans:
@@ -70,11 +84,13 @@ def perform(ui, plans, dry_run, *, name="", confirm=True, verify=None, refresh=N
                 if not plan.argv:
                     continue
                 args = list(plan.argv)
-                if name or plan.backend == "APT":
-                    code = runner.run(args, ui, name or plan.action)
-                else:
-                    # Inherit the terminal so native confirmations and editors still work.
-                    code = subprocess.run(args).returncode
+                try:
+                    if name or plan.backend == "APT":
+                        code = runner.run(args, ui, name or plan.action)
+                    else:
+                        code = _native(args)
+                except FileNotFoundError as exc:
+                    raise Unavailable(f"Нет утилиты {args[0]}. Проверь зависимости.") from exc
                 log.append(f"{plan.backend} · {plan.action} · exit {code}")
                 if code in (-2, 130):
                     raise KeyboardInterrupt

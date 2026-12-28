@@ -58,3 +58,12 @@ Staged-tree suite passed. Checked typed backup exports, private files,
 confirmation, migration, partial failures, retention and redaction. Read and
 previewed a 1,442-package Debian inventory. Snapshots require positive
 evidence and are never created or applied automatically. Next, Qt testing.
+
+## G · Graphical interface
+
+All 145 staged-tree tests passed with Qt. Live read-only smoke tests traversed
+all eight screens, typed a package query and checked the installed bash entry
+on Debian 13 under Xvfb (X11) and Weston (Wayland headless). A lost Esc event
+when Xvfb lacked a window manager was reproduced and fixed. Native package
+prompts stay in a terminal and the GUI consumes the CLI exit status. Next,
+distribution packages and independent regression checks.

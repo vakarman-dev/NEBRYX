@@ -1,7 +1,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from nebryx_cli import cli, sources
 from tests.test_install import Sandbox
@@ -13,6 +13,10 @@ class Operations(Sandbox):
         self.mutations = []
         self.cache = []
         self.exit_code = 0
+        self.enterContext(patch("subprocess.Popen", side_effect=self.mutate))
+
+    def mutate(self, args):
+        return Mock(wait=Mock(return_value=self.process(args).returncode))
 
     def process(self, args, **kwargs):
         if isinstance(args, list):

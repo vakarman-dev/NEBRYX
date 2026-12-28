@@ -69,7 +69,8 @@ def install(ui, term, source, dry_run, scope=None):
     plan = adapter.plan_install(target.id)
     if target.source == "APT":
         def verify_apt():
-            if adapter.info(target.id).installed != target.candidate:
+            expected = next((change.new for change in plan.changes if change.requested), None)
+            if not expected or adapter.info(target.id).installed != expected:
                 raise Unavailable(f"Установка не подтверждена · {target.id}")
         return perform(ui, [plan], dry_run, name=target.id, verify=verify_apt,
                        refresh=lambda: [adapter.plan_install(target.id)])
