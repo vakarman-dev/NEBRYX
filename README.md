@@ -2,7 +2,34 @@
 
 **English** · [Русский](README.ru.md) · [MIT license](LICENSE)
 
-NEBRYX lets you search packages, review updates, inspect graphics hardware and export a local inventory from a terminal or a Qt desktop. Native package managers resolve dependencies and handle authorization. This branch contains local builds for testing. No AUR publication or public release is implied.
+NEBRYX lets you search packages, review updates, inspect graphics hardware and export a local inventory from a terminal or a Qt desktop. Native package managers resolve dependencies and handle authorization. Version 3.0.0 is available as separate CLI and GUI releases. AUR publication is not included.
+
+## Download and install 3.0.0
+
+- [NEBRYX CLI 3.0.0](https://github.com/vakarman-dev/NEBRYX/releases/tag/v3.0.0-cli)
+- [NEBRYX GUI 3.0.0](https://github.com/vakarman-dev/NEBRYX/releases/tag/v3.0.0-gui) (requires the matching CLI)
+
+The assets come from [the successful Debian 13 and Arch CI run](https://github.com/vakarman-dev/NEBRYX/actions/runs/52386728998): 160 tests per distribution, package installation and all eight desktop screens verified in containers. Actual GPU, booted CachyOS and Velune OS testing remains outstanding.
+
+Download the correct package and its release's `SHA256SUMS` to a separate `cli/` or `gui/` folder. Verify each downloaded package before installing: run `sha256sum --ignore-missing -c SHA256SUMS` inside the corresponding folder, and confirm the filename you downloaded is reported OK. Then, from the parent directory:
+
+**Debian 13 (APT):**
+```bash
+# CLI only
+sudo apt install ./cli/nebryx_3.0.0_all.deb
+# CLI + GUI
+sudo apt install ./cli/nebryx_3.0.0_all.deb ./gui/nebryx-gui_3.0.0_all.deb
+```
+
+**Arch Linux / CachyOS (Pacman):**
+```bash
+# CLI only
+sudo pacman -U ./cli/nebryx-3.0.0-1-any.pkg.tar.zst
+# CLI + GUI
+sudo pacman -U ./cli/nebryx-3.0.0-1-any.pkg.tar.zst ./gui/nebryx-gui-3.0.0-1-any.pkg.tar.zst
+```
+
+After installation: `nebryx --version`; to open the desktop interface: `nebryx gui` as a regular user.
 
 ## Start from a checkout
 
