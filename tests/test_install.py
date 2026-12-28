@@ -208,6 +208,13 @@ class Installation(Sandbox):
             self.assertIn("--pacman, --flathub", self.output)
             self.assertFalse(self.commands)
 
+    def test_aur_requires_interactive_review(self):
+        with patch("sys.stdin", io.StringIO("y\n")):
+            self.assertEqual(self.invoke("установить firefox-bin --aur"), 1)
+            self.assertIn("PKGBUILD", self.output)
+            self.assertFalse(self.commands)
+            self.assertEqual(self.invoke("установить firefox-bin --aur --dry-run"), 0)
+
     def test_cancellation(self):
         for answers in ([], [KeyboardInterrupt()]):
             self.assertEqual(self.invoke("установить firefox", answers), 130)

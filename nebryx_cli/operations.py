@@ -1,5 +1,6 @@
 """Queries and maintenance commands outside the installation path."""
 from dataclasses import replace
+from pathlib import Path
 import shlex
 import sys
 
@@ -28,7 +29,7 @@ def help_text(ui):
     ui.line("text", "   nebryx gui   Графический интерфейс (nebryx-gui)")
     for line in (
         "--apt · Debian / Velune", "install-deb PATH · локальный DEB",
-        "refresh · индексы APT", "update / clean [--dry-run]",
+        "refresh · индексы APT", "full-upgrade · расширенный план APT", "update / clean [--dry-run]",
         "drivers detect | list | status | install [--pci ADDRESS] [--dry-run]",
         "drivers status [--firmware] [--vulkan] [--multilib]",
         "драйверы найти | список | статус | установить",
@@ -150,6 +151,8 @@ def doctor(ui):
 
 def journal(ui, command, path, dry_run):
     if command == "export":
+        if not dry_run and Path(path).exists() and not ui.confirm(f"Заменить {path}?"):
+            raise EOFError
         ui.line("text", path if dry_run else history.export_history(path))
         return 0
     data = history.history()
@@ -170,10 +173,12 @@ def journal(ui, command, path, dry_run):
 def dispatch(ui, action, options):
     if action == "--help":
         return help_text(ui)
-    if action in ("install-deb", "refresh"):
+    if action in ("install-deb", "refresh", "full-upgrade"):
         adapter = providers.provider("APT")
 
         def resolve():
+            if action == "full-upgrade":
+                return [adapter.plan_full_upgrade()]
             return [adapter.plan_refresh() if action == "refresh" else adapter.plan_deb(options.path)]
         return perform(ui, resolve(), options.dry_run, refresh=resolve)
     if action in ("drivers", "backup"):

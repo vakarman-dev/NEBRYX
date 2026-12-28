@@ -53,11 +53,16 @@ def backup(kind, path):
     return export(kind, path)
 
 
+class ReadOnlyPreview(str):
+    """Plan text with no executable steps. Show details without asking for consent."""
+
+
 def update_summary():
     plans = providers.updates()
     size = None if any(p.size is None for p in plans) else sum(p.size for p in plans)
+    blocked = "\n".join(p.blocked for p in plans if p.blocked)
     return dict(text="\n\n".join(map(render, plans)), count=sum(len(p.changes) for p in plans),
-                size=size, blocked="\n".join(p.blocked for p in plans if p.blocked))
+                size=size, blocked=blocked, actionable=not blocked and any(p.argv for p in plans))
 
 
 def plan(args):
@@ -86,8 +91,10 @@ def plan(args):
     if any(p.blocked for p in plans):
         raise Unavailable(summary)
     if action == "backup":
-        return text + "\n" + summary
-    return summary or "Изменений нет."
+        summary = text + "\n" + summary
+    if not any(p.argv for p in plans):
+        return ReadOnlyPreview(summary or "Изменений нет.")
+    return summary
 
 
 def apply(args):

@@ -77,6 +77,22 @@ def _built(host, version):
     return True
 
 
+def _nvidia_conflict(gpu, version, package, component_version):
+    """Check the same NVIDIA ABI rules before and after dependency resolution."""
+    name = package.partition(":")[0].removeprefix("lib32-")
+    if "nvidia" not in name and name != "libcuda1":
+        return ""
+    if gpu.generation == "Pascal" and "open" in name.split("-"):
+        return f"Конфликт с открытым модулем NVIDIA · {package}"
+    # Helpers such as nvidia-support and nvidia-kernel-common have independent versions.
+    if re.fullmatch(r"(?:nvidia(?:-\d+xx)?(?:-open)?"
+                    r"(?:-(?:driver|dkms|kernel-dkms|utils|smi|lts|driver-libs))?"
+                    r"|libnvidia-(?:glcore|ml1|eglcore)|libcuda1)", name):
+        if _version(component_version) != version:
+            return f"Конфликт версий с {package} {component_version}"
+    return ""
+
+
 def _nvidia_checks(gpu, host, ref, packages):
     version = _version(ref.candidate)
     if gpu.generation == "Pascal" and not version.startswith("580."):
@@ -85,8 +101,6 @@ def _nvidia_checks(gpu, host, ref, packages):
         yield "Поддержка Ampere для этой версии не подтверждена."
     if gpu.module not in ("nvidia", "nvidia-current"):
         yield f"Активный модуль {gpu.module}. Смена модуля требует ручной проверки."
-    if gpu.generation == "Pascal" and any("nvidia-open" in key for key in packages):
-        yield "Конфликт с открытым модулем NVIDIA."
     if host.boot != "disabled":
         yield f"Secure Boot {host.boot}. Проверь подпись и регистрацию ключа модуля."
     if host.initramfs == hw.UNKNOWN:
@@ -105,9 +119,9 @@ def _nvidia_checks(gpu, host, ref, packages):
         yield "Совместимость графической сессии неизвестна."
     if gpu.generation == "Pascal" and hw.probe("modinfo", "-F", "license", gpu.module) != "NVIDIA":
         yield "Проприетарный модуль NVIDIA не подтверждён."
-    for name in ("nvidia-utils", "nvidia-580xx-utils", "libnvidia-glcore", "nvidia-kernel-dkms"):
-        if name in packages and _version(packages[name]) != version:
-            yield f"Конфликт версий с {name} {packages[name]}"
+    for name, installed in packages.items():
+        if conflict := _nvidia_conflict(gpu, version, name, installed):
+            yield conflict
 
 
 def _checks(host, gpu, ref, packages):
@@ -218,7 +232,7 @@ def report(action="status", *, firmware=False, vulkan=False, multilib=False):
     return "\n".join(lines)
 
 
-def _native_plan(host, ref, packages):
+def _native_plan(host, ref, packages, gpu):
     manager = provider(ref.source)
     plan = manager.plan_install(ref.id)
     if plan.blocked:
@@ -240,6 +254,10 @@ def _native_plan(host, ref, packages):
     for change in changes:
         if change.action != "install":
             raise Unavailable(f"Проверь конфликт · {change.action} {change.package}")
+        if gpu.vendor == "10de":
+            conflict = _nvidia_conflict(gpu, _version(ref.candidate), change.package, change.new)
+            if conflict:
+                raise Unavailable(f"{_NO_PACKAGE} · {conflict}. {_MANUAL}")
         if ref.source == "APT" and not change.requested:
             dep = manager.info(change.package)
             if not _trusted(dep, host) or dep.candidate != change.new:
@@ -272,7 +290,7 @@ def plan_install(pci="") -> list[OperationPlan]:
         return [replace(noop, blocked=row["status"], warnings=details + _RECOVERY)]
     if ref.id in packages:
         return [replace(noop, warnings=details + (row["status"],))]
-    plan = _native_plan(host, ref, packages)
+    plan = _native_plan(host, ref, packages, gpu)
     return [replace(plan, warnings=details + plan.warnings + _RECOVERY)]
 
 

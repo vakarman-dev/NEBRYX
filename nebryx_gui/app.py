@@ -8,6 +8,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QBoxLayout, QFrame, QLayout, QMainWindow, QPushButton, QScrollArea
 
 from nebryx_cli import api, __version__
+from nebryx_cli.api import ReadOnlyPreview
 from . import pages
 from .jobs import Jobs
 from .theme import apply_theme, icon, theme_name
@@ -264,6 +265,9 @@ class Window(QMainWindow):
 
     def confirm(self, text, args):
         tr = self.tr_text
+        if isinstance(text, ReadOnlyPreview):
+            details(self, tr("Изменений нет", "No changes"), text)
+            return
         explanation = tr("Проверьте план. Авторизация и подтверждение менеджера выполняются в терминале.",
                          "Review the plan. Authorize and confirm with the package manager in a terminal.")
         command = shlex.join(["nebryx", *args])

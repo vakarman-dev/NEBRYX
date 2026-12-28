@@ -12,16 +12,21 @@ from .sources import Unavailable
 from .storage import atomic_write, directory, lock, read_json
 
 
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.I)
+_CREDENTIAL = re.compile(
+    r"(?:\b|_)(?:bearer|token|password|passwd|passphrase|pass|pwd|authorization|cookie|"
+    r"secret(?:[-_]?key)?|api[-_]?key|парол[ьяиею]|токен)(?=[\s:='\"]|$)", re.I)
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def redact(text):
     text = ANSI.sub("", text)
-    text = re.sub(r"(?i)\b(?:https?|ftp)://\S+", "[URL]", text)
-    text = re.sub(r"(?im)^.*(?:token|passw|authorization|cookie|secret|api[-_]?key|парол|токен).*$",
-                  "[redacted]", text)
-    return "".join(c for c in text if c.isprintable() or c == "\n")[-2048:]
+    text = _URL.sub("[URL]", text)
+    lines = ("[redacted]" if _CREDENTIAL.search(line) else line for line in text.splitlines())
+    return "".join(c for c in "\n".join(lines) if c.isprintable() or c == "\n")[-2048:]
 
 
 def history():
@@ -34,6 +39,11 @@ def history():
             not isinstance(e, dict) or not fields.issubset(e) or
             not all(isinstance(e[k], str) for k in fields) for e in entries):
         raise Unavailable("Повреждён журнал NEBRYX.")
+    # Older records may predate the current filters. Sanitize on read too so
+    # neither the desktop nor exports expose credentials from those entries.
+    for entry in entries:
+        for field in ("changes", "log"):
+            entry[field] = redact(entry[field])
     return entries
 
 

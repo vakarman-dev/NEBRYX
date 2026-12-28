@@ -136,6 +136,22 @@ class AptTests(unittest.TestCase):
         self.simulation = self.simulation.replace("Inst libdep ", "Inst libdep:i386 ")
         self.assertIn("hold", self.provider.plan_update().blocked)
 
+    @patch("platform.freedesktop_os_release", return_value={"ID": "debian", "VERSION_CODENAME": "trixie"})
+    def test_explicit_full_upgrade_and_mixed_releases(self, _):
+        self.indexes += "     release o=Debian,a=stable-security,n=trixie-security,l=Debian-Security\n"
+        plan = self.provider.plan_full_upgrade()
+        self.assertFalse(plan.blocked)
+        self.assertEqual(plan.argv, ("sudo", "apt-get", "--no-remove", "dist-upgrade"))
+        self.assertIn(("apt-get", "-s", "dist-upgrade"), [c.args[0] for c in self.process.call_args_list])
+        self.simulation = "0 upgraded, 0 newly installed, 1 to remove.\nRemv helper [1]\n"
+        self.assertIn("Незапрошенное удаление", self.provider.plan_full_upgrade().blocked)
+        self.simulation = INSTALL
+        self.indexes += "     release o=Debian,a=stable,n=forky,l=Debian\n"
+        self.assertIn("forky", self.provider.plan_update().blocked)
+        self.assertIn("forky", self.provider.plan_full_upgrade().blocked)
+        self.indexes += "     release o=Ubuntu,n=noble\n"
+        self.assertIn("Ubuntu", self.provider.check()["release"])
+
     def test_protected_and_unrequested_removals(self):
         self.simulation = "0 upgraded, 0 newly installed, 1 to remove and 0 not upgraded.\nRemv bash [5.2]\n"
         self.assertIn("Защищённый", self.provider.plan_remove("bash").blocked)
@@ -187,6 +203,9 @@ class AptTests(unittest.TestCase):
             self.assertFalse(plan.blocked)
             self.assertEqual(plan.argv[-1], str(path))
             self.assertIn("root", plan.warnings[0])
+            self.assertIn("SHA-256", plan.warnings[1])
+            path.write_bytes(b"changed")
+            self.assertNotEqual(plan, self.provider.plan_deb(str(path)))
             self.deb = self.deb.replace("all", "arm64")
             with self.assertRaisesRegex(Unavailable, "архитектура"):
                 self.provider.plan_deb(str(path))

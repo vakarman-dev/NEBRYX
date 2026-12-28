@@ -74,6 +74,8 @@ def install(ui, term, source, dry_run, scope=None):
                 raise Unavailable(f"Установка не подтверждена · {target.id}")
         return perform(ui, [plan], dry_run, name=target.id, verify=verify_apt,
                        refresh=lambda: [adapter.plan_install(target.id)])
+    if target.source == "AUR" and not dry_run and not sys.stdin.isatty():
+        raise Unavailable("Для установки AUR нужен терминал. Проверь сторонний код и PKGBUILD.")
     match = Match(target.source, target.id, target.scope)
     if not dry_run:
         if installed(match):
@@ -112,7 +114,7 @@ def parse(argv):
         return "--version", None
     if action == "gui":
         return action, rest
-    if action not in {*COMMANDS.values(), "install-deb", "refresh"} or action.startswith("-"):
+    if action not in {*COMMANDS.values(), "install-deb", "refresh", "full-upgrade"} or action.startswith("-"):
         raise ValueError("Неизвестная команда. Выполни «помощь».")
     parser = Parser(add_help=False, allow_abbrev=False)
     if action in ("install", "search", "remove"):

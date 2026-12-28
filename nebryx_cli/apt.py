@@ -3,7 +3,9 @@
 Only the preview commands run here, always without sudo. Execution belongs to
 the common transaction layer and retains native prompts and the user's locale.
 """
+import hashlib
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -82,6 +84,27 @@ def _locks():
 def _indexes():
     return [line.strip() for line in _read("apt-cache", "policy").splitlines()
             if line.endswith(" Packages")]
+
+
+def _release_risks(policy):
+    """Match signed Release metadata, even if a sources file uses a moving alias."""
+    release = platform.freedesktop_os_release()
+    if release.get("ID") == "debian":
+        expected = release.get("VERSION_CODENAME")
+    else:
+        expected = "trixie"  # Velune targets Debian 13.
+    if not expected:
+        return ["Не удалось определить кодовое имя выпуска Debian."]
+    conflicts = set()
+    for row in policy.splitlines():
+        if not row.strip().startswith("release "):
+            continue
+        fields = dict(pair.split("=", 1) for pair in row.strip()[8:].split(",") if "=" in pair)
+        origin, name = fields.get("o", ""), fields.get("n", "")
+        if origin == "Ubuntu" or (origin == "Debian" and name.partition("-")[0] != expected):
+            conflicts.add(f"{origin} {name}")
+    return [f"Проверь выпуск репозитория · {item} (ожидается {expected})"
+            for item in sorted(conflicts)]
 
 
 def _signature_risks():
@@ -222,6 +245,9 @@ class Apt:
     def plan_update(self):
         return self._plan("update", ("upgrade",))
 
+    def plan_full_upgrade(self):
+        return self._plan("full-upgrade", ("dist-upgrade",))
+
     def plan_deb(self, path):
         file = Path(path).resolve()
         if not file.is_file() or file.suffix != ".deb" or not str(file).isprintable():
@@ -239,17 +265,27 @@ class Apt:
             raise Unavailable("Некорректные поля DEB.")
         size = fields.get("Installed-Size", "")
         estimate = max(file.stat().st_size, int(size) * 1024 if size.isdigit() else 0)
+        # Recomputed under the operation lock before handing the explicit path to APT.
+        with file.open("rb") as stream:
+            checksum = hashlib.file_digest(stream, "sha256").hexdigest()
         return self._plan("install-deb", ("install", "--", str(file)), f"{name}:{arch}",
-                          version, estimate)
+                          version, estimate, checksum)
 
-    def _plan(self, action, args, requested="", version="", local=0):
+    def _plan(self, action, args, requested="", version="", local=0, checksum=""):
         native = _read("dpkg", "--print-architecture").strip()
         warnings, blocked = [], list(_signature_risks())
-        if action == "update" and not _indexes():
-            blocked.append("Нет индексов APT. Сначала выполните sudo apt-get update.")
+        if action in ("update", "full-upgrade"):
+            policy = _read("apt-cache", "policy")
+            if not any(row.endswith(" Packages") for row in policy.splitlines()):
+                blocked.append("Нет индексов APT. Сначала выполните nebryx refresh.")
+            blocked.extend(_release_risks(policy))
+        if action == "full-upgrade":
+            warnings.append("Расширенное обновление может заменить зависимости. "
+                            "При запланированном удалении выполнение блокируется.")
         if local:
             warnings.append("Локальный DEB не удостоверен APT. Проверьте происхождение файла. "
                             "При установке dpkg может запустить сценарии пакета от root.")
+            warnings.append(f"SHA-256 · {checksum}")
         locks = _locks()
         if locks is None:
             warnings.append("Не удалось проверить блокировки. Их проверит APT.")
@@ -328,7 +364,9 @@ class Apt:
         report = {"locks": "unknown" if locks is None else ", ".join(locks) or "OK",
                   "signatures": ", ".join(risks) or "unknown (проверяет apt-get update)"}
         try:
-            rows = _indexes()
+            policy = _read("apt-cache", "policy")
+            rows = [line for line in policy.splitlines() if line.endswith(" Packages")]
+            report["release"] = ", ".join(_release_risks(policy)) or "OK"
             report["indexes"] = f"OK ({len(rows)})" if rows else "Нет индексов APT"
             warnings = []
             _read("apt-get", "-s", "check", warnings=warnings)

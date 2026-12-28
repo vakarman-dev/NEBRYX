@@ -196,13 +196,16 @@ def updates(window):
 
     def render(plan):
         size = plan["size"]
+        status = tr("Заблокировано", "Blocked") if plan["blocked"] else tr("Вручную", "Manual")
+        if not plan["blocked"] and not plan["actionable"]:
+            status = tr("Изменений нет", "No changes")
         estimate = tr("Неизвестно", "Unknown") if size is None else f"{size / 2**20:.1f} MiB"
         columns(window,
                 card(theme, "updates", tr("Изменения", "Changes"), plan["count"],
                      tr("По данным менеджеров", "Reported by package managers")),
                 card(theme, "storage", tr("Загрузка", "Download"), estimate, tr("Оценка", "Estimate")),
                 card(theme, "shield", tr("Проверка", "Review"),
-                     tr("Заблокировано", "Blocked") if plan["blocked"] else tr("Вручную", "Manual"),
+                     status,
                      tr("Проверьте удаления и удержания", "Review removals and holds")))
         window.section(tr("План обновления", "Update plan"))
         text = QPlainTextEdit()
@@ -212,8 +215,9 @@ def updates(window):
         text.setAccessibleName(tr("План обновления", "Update plan"))
         window.add(text)
         if plan["blocked"]:
-            window.add(row(theme, "error", tr("Операция недоступна", "Cannot proceed"), plan["blocked"]))
-        else:
+            window.add(row(theme, "error", tr("Операция недоступна", "Cannot proceed"), plan["blocked"],
+                           action=button(tr("Повторить", "Retry"), window.refresh)))
+        elif plan["actionable"]:
             window.add(row(theme, "updates", tr("Проверьте изменения", "Review changes"),
                            tr("Автоматической перезагрузки нет", "No automatic restart"),
                            action=button(tr("Применить", "Apply"),

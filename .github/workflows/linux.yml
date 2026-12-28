@@ -82,6 +82,22 @@ jobs:
           sha256sum ./* > SHA256SUMS
           sha256sum -c SHA256SUMS
           BUILD
+      - name: Install only the built NEBRYX packages in this disposable job container
+        run: |
+          cd /home/builder/out
+          sha256sum -c SHA256SUMS
+          if [[ "${{ matrix.os }}" == debian ]]; then
+            dpkg -i ./*.deb
+            dpkg -V nebryx nebryx-gui
+          else
+            pacman -U --noconfirm ./*.pkg.tar.zst
+            pacman -Qk nebryx nebryx-gui
+          fi
+          runuser -u builder -- env HOME=/home/builder PYTHONPATH=/usr/lib/nebryx bash -euc '
+            /usr/bin/версия
+            /usr/bin/список | grep -F nebryx
+            python3 -B /home/builder/project/tests/desktop_smoke.py
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: nebryx-${{ matrix.os }}

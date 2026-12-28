@@ -3,7 +3,7 @@ from . import arch, platform
 from .apt import Apt
 from .config import settings
 from .flatpak import Flatpak
-from .models import Provider
+from .models import OperationPlan, Provider
 from .sources import SCOPES, Unavailable
 
 
@@ -65,16 +65,24 @@ def installed(source="", scope="", *, versions=False, all_sources=False):
 def updates(source="", scope=""):
     plans = []
     enabled = selected(source, scope)
+
+    def preview(adapter, area=""):
+        # Keep each successful preview visible. A failed source blocks the
+        # whole operation in execution.perform, including earlier steps.
+        try:
+            plans.append(adapter.plan_update())
+        except (Unavailable, OSError) as exc:
+            label = f"{adapter.source} {area}".rstrip()
+            plans.append(OperationPlan("update", adapter.source, (), blocked=f"{label} · {exc}"))
+
     if "APT" in enabled:
-        plans.append(Apt().plan_update())
-    if "AUR" in enabled and (source or arch.helper()):
-        plans.append(arch.Aur().plan_update())
+        preview(Apt())
+    if "AUR" in enabled and ("Pacman" not in enabled or arch.helper()):
+        preview(arch.Aur())
     elif "Pacman" in enabled:
-        plans.append(arch.Pacman().plan_update())
-    elif "AUR" in enabled:
-        raise Unavailable("Для обновления AUR нужен yay или paru.")
+        preview(arch.Pacman())
     if "Flathub" in enabled:
         area = scope or settings()["scope"]
         for target in ((area,) if area else SCOPES):
-            plans.append(Flatpak(target).plan_update())
+            preview(Flatpak(target), target)
     return plans

@@ -78,3 +78,16 @@ the terminal handoff with an APT dry run and read a real Arch inventory.
 The full Lintian report identified 12 non-ASCII names under /usr/bin, the
 required Russian command aliases. CI exempts that tag alone. Next, independent
 regression fixes, clean rebuild, checksum and handover.
+
+## I · Review and migration
+
+The Debug Agent and four workers reproduced and fixed indirect open NVIDIA
+dependencies, overwrite and redaction errors, partial update previews, and
+installer ownership conflicts. Checked migration using the installer from
+`git archive 59dc2a3` and a temporary home. The new installer preserved
+preferences across upgrade and uninstall. Added an explicit guarded Debian
+full upgrade, local DEB digest comparison on revalidation, and an interactive
+AUR review requirement. All 160 tests passed with Qt. Both initial GitHub
+Actions builds passed. The updated workflow additionally installs the packages
+inside its disposable jobs. Final verification and limitations are recorded
+in docs/REPORT.md.
