@@ -1,0 +1,55 @@
+{
+  "colors": {
+    "dark": {
+      "bg": "#151917",
+      "sidebar": "#1B211D",
+      "surface": "#242B26",
+      "raised": "#2D3730",
+      "outline": "#3D4940",
+      "text": "#E8EFE8",
+      "muted": "#A9B8AC",
+      "accent": "#B2E0B8",
+      "onaccent": "#183522",
+      "soft": "#304B37",
+      "danger": "#FFC0B4",
+      "warning": "#F1D39B"
+    },
+    "light": {
+      "bg": "#F3F7F1",
+      "sidebar": "#E6EFE5",
+      "surface": "#FFFFFF",
+      "raised": "#EEF4EC",
+      "outline": "#CCD8CD",
+      "text": "#233129",
+      "muted": "#53665A",
+      "accent": "#386B47",
+      "onaccent": "#FFFFFF",
+      "soft": "#CDE9CF",
+      "danger": "#9C382B",
+      "warning": "#805C16"
+    }
+  },
+  "radii": {
+    "window": 20,
+    "card": 18,
+    "button": 12,
+    "chip": 10
+  },
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "font": "Noto Sans or system sans-serif",
+  "font_sizes": [
+    12,
+    14,
+    16,
+    20,
+    28,
+    36
+  ]
+}
