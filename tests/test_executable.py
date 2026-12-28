@@ -56,7 +56,10 @@ class Executable(unittest.TestCase):
             path = self.root / manager
             path.write_text(MANAGER)
             path.chmod(0o755)
-        self.env = {"PATH": str(self.root), "LC_ALL": "C.UTF-8", "TERM": "xterm"}
+        # Exercise the original launcher on a simulated Arch host, even on Debian.
+        (self.root / "sitecustomize.py").write_text(
+            "import platform\nplatform.freedesktop_os_release = lambda: {'ID': 'arch'}\n")
+        self.env = {"PATH": str(self.root), "PYTHONPATH": str(self.root), "HOME": str(self.root), "LC_ALL": "C.UTF-8", "TERM": "xterm"}
 
     def invoke(self, *args):
         return subprocess.run([ROOT / "nebryx", "install", *args], env=self.env, cwd=self.root,

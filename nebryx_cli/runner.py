@@ -50,6 +50,11 @@ class Output:
                 self.cancelled = True
             if not self.editor and clean.lower().startswith(("error:", "ошибка:", "fatal:")):
                 self.failed = True
+                # Only keep bounded diagnostic lines, never prompts or keystrokes.
+                if hasattr(self.progress.ui, "messages"):
+                    messages = self.progress.ui.messages
+                    messages.append(clean[:512])
+                    del messages[:-8]
             event = None
             if not (self.editor or self.cancelled or self.failed):
                 event = recognize(clean, self.progress.name)

@@ -24,7 +24,10 @@ class Setup(unittest.TestCase):
         for _ in range(2):
             result = self.run_script()
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(list(self.bin.iterdir())), 9)
+        self.assertEqual({item.name for item in self.bin.iterdir()},
+                         {"nebryx", "установить", "удалить", "найти", "обновить", "очистить",
+                          "список", "диагностика", "помощь", "версия", "драйверы", "история",
+                          "резервная-копия"})
         self.assertFalse((self.bin / "install").exists())
         for item in self.bin.iterdir():
             self.assertTrue(item.is_symlink() and os.access(item, os.X_OK))

@@ -1,12 +1,11 @@
 """Queries and maintenance commands outside the installation path."""
-from pathlib import Path
+from dataclasses import replace
 import shlex
-import shutil
-import subprocess
 import sys
 
-from . import sources
-from .sources import Match, SCOPES, SOURCES, Unavailable
+from . import history, platform, providers
+from .execution import perform
+from .sources import Unavailable
 
 
 def help_text(ui):
@@ -27,197 +26,159 @@ def help_text(ui):
     ui.line("text", "   При удалении Pacman и AUR используют общую базу.")
     ui.line("text", "   --user / --system   Область удаления Flatpak.")
     ui.line("text", "   nebryx gui   Графический интерфейс (nebryx-gui)")
+    for line in (
+        "--apt · Debian / Velune", "install-deb PATH · локальный DEB",
+        "refresh · индексы APT", "update / clean [--dry-run]",
+        "drivers detect | list | status | install [--pci ADDRESS] [--dry-run]",
+        "drivers status [--firmware] [--vulkan] [--multilib]",
+        "драйверы найти | список | статус | установить",
+        "history list | show ID | export FILE.json или FILE.txt",
+        "история список | показать ID | экспорт ФАЙЛ",
+        "backup export-packages | export-config [FILE]",
+        "backup snapshots | preview FILE | restore FILE [--dry-run]",
+        "резервная-копия пакеты | настройки | проверить ФАЙЛ | восстановить ФАЙЛ",
+        "версия · nebryx --version",
+    ):
+        ui.line("text", "   " + line)
     return 0
 
 
-def search(ui, term):
-    found = failed = exact = False
+def search(ui, term, source, scope):
+    hits, errors = providers.search(term, source, scope)
     ui.line("accent", "   ИСТОЧНИК   ПАКЕТ")
-    for src in SOURCES:
-        try:
-            for hit in sources.matches(src, term, partial=True):
-                found = True
-                exact |= hit.name.casefold() == term.casefold()
-                ui.line("text", f"   {src:<11}{hit.name}")
-        except Unavailable as exc:
-            failed = True
-            ui.line("warn", f"!  {src:<11}{exc}")
+    for item in hits:
+        ui.line("text", f"   {item.source:<11}{item.id}")
+    for error in errors:
+        ui.line("warn", f"!  {error}")
     ui.line()
-    if exact:
+    if any(item.id.casefold() == term.casefold() for item in hits):
         ui.line("muted", f"   Для установки выполни «установить {shlex.quote(term)}».")
-    elif found:
+    elif hits:
         ui.line("muted", "   Для установки укажи точное имя или ID из списка.")
-    if failed:
+    if errors:
         ui.line("warn", "!  Поиск неполный.")
-    elif not found:
+    elif not hits:
         ui.line("bad", f"×  Пакет {term} не найден.")
-    return int(failed or not found)
+    return int(bool(errors) or not hits)
 
 
-def inventory(ui, source=None, scope=None):
-    """Pacman and yay share exactly one local database."""
-    entries, failed = [], False
-    if source != "Flathub" and not scope:
-        try:
-            entries.extend((Match("Pacman", name), name)
-                           for name in sorted(sources.pacman_names(installed=True)))
-        except Unavailable as exc:
-            failed = True
-            ui.line("warn", f"!  Pacman/AUR  {exc}")
-    if source in (None, "Flathub"):
-        for area in ([scope] if scope else SCOPES):
-            try:
-                for app, title, origin in sources.flatpak_apps(area):
-                    if source == "Flathub" and origin != "flathub":
-                        continue
-                    label = "Flathub" if origin == "flathub" else origin or "Flatpak"
-                    entries.append((Match(label, app, area), title))
-            except Unavailable as exc:
-                failed = True
-                ui.line("warn", f"!  Flatpak {area}  {exc}")
-    return entries, failed
+def display(item):
+    if item.scope:
+        label = "Flathub" if item.origin == "flathub" else item.origin or "Flatpak"
+        return f"{label} {item.scope}"
+    return "Pacman/AUR" if item.source in ("Pacman", "AUR") else item.source
 
 
-def display(entry):
-    if entry.scope:
-        return f"{entry.source} {entry.scope}", entry.name
-    return "Pacman/AUR", entry.name
-
-
-def list_packages(ui):
-    entries, failed = inventory(ui)
+def list_packages(ui, source, scope):
+    entries, errors = providers.installed(source, scope)
     ui.line("accent", "   ИСТОЧНИК          ПАКЕТ")
-    for item, _ in entries:
-        source, name = display(item)
-        ui.line("text", f"   {source:<17}  {name}")
-    return int(failed)
+    for item in entries:
+        ui.line("text", f"   {display(item):<17}  {item.id} {item.installed}".rstrip())
+    for error in errors:
+        ui.line("warn", f"!  {error}")
+    return int(bool(errors))
 
 
 def remove(ui, term, source, scope, dry_run):
-    if source in ("Pacman", "AUR") and scope:
-        raise ValueError("Область доступна только для Flatpak.")
-    entries, failed = inventory(ui, source, scope)
+    entries, errors = providers.installed(source, scope)
+    for error in errors:
+        ui.line("warn", f"!  {error}")
     key = term.casefold()
-    ids = {item for item, _ in entries if item.name.casefold() == key}
-    titles = {item for item, title in entries if item.scope and title.casefold() == key}
-    if not any(item.scope for item in ids):
-        ids.update(titles)
-    options = sorted(ids, key=lambda item: (bool(item.scope), item.name, item.scope))
+    ids = {i for i in entries if i.id.casefold() == key or
+           (i.source == "APT" and i.id.partition(":")[0] == key)}
+    if not any(i.scope for i in ids):
+        ids.update(i for i in entries if i.scope and i.name.casefold() == key)
+    options = sorted(ids, key=lambda i: (bool(i.scope), i.id, i.scope))
     if not options:
-        ui.line("warn" if failed else "bad", "!  Проверка неполная." if failed
+        ui.line("warn" if errors else "bad", "!  Проверка неполная." if errors
                 else f"×  Пакет {term} не установлен.")
         return 1
     if len(options) > 1:
-        rows = [(label + "  ", name) for label, name in map(display, options)]
-        i = ui.choose(f"Откуда удалить {term}?", rows,
-                      "   Укажи --pacman или полный ID с --user либо --system.")
-        if i is None:
+        rows = [(display(i) + "  ", i.id) for i in options]
+        idx = ui.choose(f"Откуда удалить {term}?", rows,
+                        "   Укажи источник, точный ID и при необходимости --user или --system.")
+        if idx is None:
             return 1
-        target = options[i]
+        target = options[idx]
     else:
         target = options[0]
-        if failed and not dry_run:
+        if errors and not dry_run:
             if not sys.stdin.isatty():
-                ui.line("warn", "   Уточни источник флагом --pacman, --user или --system.")
+                ui.line("warn", "   Уточни источник флагом.")
                 return 1
-            if not ui.confirm(f"Проверка неполная. Удалить из {display(target)[0]}?"):
+            if not ui.confirm(f"Проверка неполная. Удалить из {display(target)}?"):
                 raise EOFError
-    args = (["flatpak", "uninstall", target.scope, "--app", target.name] if target.scope
-            else ["sudo", "pacman", "-R", target.name])
-    if dry_run:
-        ui.line("accent", "→  " + shlex.join(args))
-        return 0
-    if execute(ui, args):
-        return 1
-    if target.scope:
-        present = any(app == target.name for app, _, _ in sources.flatpak_apps(target.scope))
-    else:
-        present = target.name in sources.pacman_names(installed=True)
-    if present:
-        ui.line("warn", f"!  Пакет остался установлен · {target.name}")
-        return 1
-    ui.line("ok", f"✓  Удалено · {target.name}")
-    return 0
+    adapter = providers.provider(target.source, target.scope)
+
+    def verify():
+        if any(ref.id == target.id for ref in adapter.list()):
+            raise Unavailable(f"Пакет остался установлен · {target.id}")
+
+    def resolve():
+        return [adapter.plan_remove(target.id)]
+
+    apt = target.source == "APT"
+    code = perform(ui, resolve(), dry_run, confirm=apt, verify=verify, refresh=resolve if apt else None)
+    if not code and not dry_run:
+        ui.line("ok", f"✓  Удалено · {target.id}")
+    return code
 
 
-def execute(ui, args):
-    ui.line("accent", "→  " + shlex.join(args))
-    code = subprocess.run(args).returncode
-    if code in (-2, 130):
-        raise KeyboardInterrupt
-    if code:
-        ui.line("bad", f"×  Ошибка · {args[0]} (код {code})")
-    return int(bool(code))
+def update(ui, source, scope, dry_run):
+    def resolve():
+        return providers.updates(source, scope)
+    return perform(ui, resolve(), dry_run, refresh=resolve)
 
 
-def update(ui):
-    if shutil.which("yay"):
-        args = ["yay", "-Syu"]
-    else:
-        ui.line("warn", "!  Нет yay. Обновление AUR пропущено.")
-        args = ["sudo", "pacman", "-Syu"]
-    if execute(ui, args):
-        return 1
-    if shutil.which("flatpak"):
-        for scope in SCOPES:
-            if execute(ui, ["flatpak", "update", scope]):
-                return 1
-    else:
-        ui.line("muted", "–  Нет Flatpak.")
-    return 0
+def clean(ui, source, dry_run):
+    host = platform.detect()
+    adapter = providers.provider(source or host.native)
 
-
-def clean(ui):
-    rows = sources.read("paccache", "-d", "-k", "3", "-vv", "-z", "--nocolor", timeout=60)
-    # -vv -z prints absolute paths separated by NUL, independent of the locale.
-    paths = {Path(path) for row in rows if "\0" in row for path in row.split("\0") if path}
-    if not paths:
-        ui.line("muted", "–  Кэш пакетов · 0 Б")
-        return 0
-    size = sum(path.lstat().st_size for path in paths)
-    ui.line("text", f"   Кэш Pacman · {size:,} Б ({size / 2**20:.2f} МиБ)".replace(",", " "))
-    if not ui.confirm("Оставить три последние версии каждого пакета и удалить более старые?"):
-        raise EOFError
-    return execute(ui, ["sudo", "paccache", "-r", "-k", "3"])
+    def resolve():
+        plan = adapter.clean()
+        return [plan if plan.files else replace(plan, argv=())]
+    return perform(ui, resolve(), dry_run, refresh=resolve)
 
 
 def doctor(ui):
-    failed = False
-    for cmd in ("bash", "python3", "pacman", "sudo", "yay", "flatpak", "paccache"):
-        path = shutil.which(cmd)
-        if path:
-            ui.line("ok", f"✓  {cmd:<11}{path}")
-        else:
-            failed = True
-            ui.line("warn", f"!  Нет утилиты {cmd}")
-    for title, query in [
-        ("Базы Pacman", lambda: len(sources.pacman_names())),
-        ("Установлено Pacman/AUR", lambda: len(sources.pacman_names(installed=True))),
-        ("AUR RPC", check_aur),
-        ("Flathub", check_flathub),
-    ]:
-        try:
-            ui.line("ok", f"✓  {title} · {query()}")
-        except Unavailable as exc:
-            failed = True
-            ui.line("warn", f"!  {title} · {exc}")
-    return int(failed)
+    from .system import diagnostics
+    report = diagnostics()
+    for title, detail in report.items():
+        ui.line("warn" if detail.startswith("!") else "text", f"{title} · {detail}")
+    return int(any(detail.startswith("!") for detail in report.values()))
 
 
-def check_aur():
-    sources.aur_names("yay")
-    return "доступен"
-
-
-def check_flathub():
-    scope = sources.flathub_scope()
-    count = len(sources.flatpak_apps(scope, remote=True, cached=True))
-    return f"{scope} · в кэше {count}"
+def journal(ui, command, path, dry_run):
+    if command == "export":
+        ui.line("text", path if dry_run else history.export_history(path))
+        return 0
+    data = history.history()
+    if command == "show":
+        for entry in data:
+            if entry["id"] == path:
+                for line in history.describe(entry).splitlines():
+                    ui.line("text", line)
+                return 0
+        raise Unavailable("Запись не найдена.")
+    if not data:
+        ui.line("muted", "Журнал пуст.")
+    for entry in data:
+        ui.line("text", " · ".join(entry[k] for k in ("id", "time", "backend", "action", "status")))
+    return 0
 
 
 def dispatch(ui, action, options):
     if action == "--help":
         return help_text(ui)
-    handlers = {"search": search, "remove": remove, "update": update,
+    if action in ("install-deb", "refresh"):
+        adapter = providers.provider("APT")
+
+        def resolve():
+            return [adapter.plan_refresh() if action == "refresh" else adapter.plan_deb(options.path)]
+        return perform(ui, resolve(), options.dry_run, refresh=resolve)
+    if action in ("drivers", "backup"):
+        from .services import driver_command, backup_command
+        return (driver_command if action == "drivers" else backup_command)(ui, **vars(options))
+    handlers = {"search": search, "remove": remove, "update": update, "history": journal,
                 "list": list_packages, "doctor": doctor, "clean": clean}
     return handlers[action](ui, **vars(options))

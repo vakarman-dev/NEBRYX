@@ -22,6 +22,11 @@ class Operations(Sandbox):
             elif args[:2] == ["flatpak", "uninstall"] and self.change:
                 self.apps[args[2]] = []
             return subprocess.CompletedProcess(args, self.exit_code)
+        if args[:2] in (("pacman", "-Sup"), ("pacman", "-Q"), ("yay", "-Qua"),
+                        ("flatpak", "remote-ls")) and args[-1] != "flathub":
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if args[0] == "pacman-conf":
+            return subprocess.CompletedProcess(args, 0, "", "")
         if args[0] == "paccache":
             self.assertIn("-d", args)
             return subprocess.CompletedProcess(args, 0, "".join(p + "\0" for p in self.cache), "")
@@ -95,20 +100,20 @@ class Operations(Sandbox):
 
     @patch("shutil.which", return_value="/usr/bin/test")
     def test_update_once(self, _):
-        self.assertEqual(self.invoke("обновить"), 0)
+        self.assertEqual(self.invoke("обновить", ["да"]), 0)
         self.assertEqual(self.mutations, [
             ["yay", "-Syu"], ["flatpak", "update", "--user"], ["flatpak", "update", "--system"]])
 
-    @patch("shutil.which", return_value=None)
+    @patch("shutil.which", side_effect=lambda exe: "/usr/bin/pacman" if exe == "pacman" else None)
     def test_update_without_yay(self, _):
-        self.assertEqual(self.invoke("nebryx update"), 0)
+        self.assertEqual(self.invoke("nebryx update", ["да"]), 0)
         self.assertEqual(self.mutations, [["sudo", "pacman", "-Syu"]])
         self.assertIn("пропущено", self.output)
 
     @patch("shutil.which", return_value="/usr/bin/test")
     def test_update_failure(self, _):
         self.exit_code = 1
-        self.assertEqual(self.invoke("обновить"), 1)
+        self.assertEqual(self.invoke("обновить", ["да"]), 1)
         self.assertEqual(self.mutations, [["yay", "-Syu"]])
 
     def test_clean(self):
@@ -126,7 +131,10 @@ class Operations(Sandbox):
             self.assertEqual(pkg.read_bytes(), b"demo")
 
     @patch("shutil.which", return_value="/usr/bin/test")
-    def test_doctor(self, _):
+    @patch("nebryx_cli.system._arch_audit", return_value={})
+    @patch("nebryx_cli.system._network", return_value="unknown")
+    @patch("nebryx_cli.driver_hardware.probe", return_value="unknown")
+    def test_doctor(self, *_):
         self.assertEqual(self.invoke("диагностика"), 0)
         self.assertIn("AUR RPC", self.output)
         self.assertIn("Flathub", self.output)

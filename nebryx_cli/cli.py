@@ -5,24 +5,28 @@ from pathlib import Path
 import shlex
 import sys
 
-from . import runner
-from .sources import SOURCES, Unavailable, installed, matches
+from . import __version__, platform, providers, runner
+from .execution import perform
+from .config import settings
+from .sources import Match, SOURCES, Unavailable, installed
 from .ui import Console
 
 
 COMMANDS = {
     "установить": "install", "удалить": "remove", "найти": "search",
     "обновить": "update", "очистить": "clean", "список": "list",
-    "диагностика": "doctor", "помощь": "--help",
+    "диагностика": "doctor", "помощь": "--help", "версия": "--version",
+    "драйверы": "drivers", "история": "history", "резервная-копия": "backup",
 }
 
 
-def install(ui, term, source, dry_run):
+def install(ui, term, source, dry_run, scope=None):
     found, failures = [], []
-    for src in ([source] if source else SOURCES):
+    for src in providers.selected(source, scope):
         ui.line("blue", f"…  Ищу в {src}…")
         try:
-            hits = matches(src, term)
+            area = (scope or settings()["scope"]) if src == "Flathub" else ""
+            hits = providers.provider(src, area).search(term)
         except Unavailable as exc:
             failures.append(src)
             ui.line("warn", f"!  {src:<10}{exc}")
@@ -30,7 +34,7 @@ def install(ui, term, source, dry_run):
         if not hits:
             ui.line("muted", f"–  {src:<10}Пакет не найден")
         for hit in hits:
-            ui.line("ok", f"✓  {src:<10}{hit.name}")
+            ui.line("ok", f"✓  {src:<10}{hit.id}")
         found.extend(hits)
     ui.line()
     if failures:
@@ -48,7 +52,7 @@ def install(ui, term, source, dry_run):
         if sum(m.source == "Flathub" for m in found) > 1:
             ui.line("warn", "!  Уточни ID Flathub или выбери номер.")
             hint = "   Укажи полный ID и --flathub или выбери другой источник флагом."
-        i = ui.choose(f"Откуда установить {term}?", [(m.source, m.name) for m in found], hint)
+        i = ui.choose(f"Откуда установить {term}?", [(m.source, m.id) for m in found], hint)
         if i is None:
             return 1
         target = found[i]
@@ -61,24 +65,30 @@ def install(ui, term, source, dry_run):
             verb = "Показать команду установки" if dry_run else "Установить"
             if not ui.confirm(f"{verb} из {target.source}?"):
                 raise EOFError
-    args = target.install()
-    if dry_run:
-        ui.line("accent", "→  " + shlex.join(args))
-        return 0
-    if installed(target):
-        label = "Flathub" if target.scope else "Pacman/AUR"
-        ui.line("muted", f"–  Уже установлено · {target.name} ({label})")
-        return 0
-    ui.line("accent", f"→  Начинаю установку из {target.source}…")
-    code = runner.run(args, ui, target.name)
-    if code:
-        ui.line("bad", f"×  Ошибка установки · {target.name} (код {code})")
-        return 1
-    if not installed(target):
-        ui.line("bad", f"×  Установка не подтверждена · {target.name}")
-        return 1
-    ui.line("ok", f"✓  Установлено · {target.name}")
-    return 0
+    adapter = providers.provider(target.source, target.scope)
+    plan = adapter.plan_install(target.id)
+    if target.source == "APT":
+        def verify_apt():
+            if adapter.info(target.id).installed != target.candidate:
+                raise Unavailable(f"Установка не подтверждена · {target.id}")
+        return perform(ui, [plan], dry_run, name=target.id, verify=verify_apt,
+                       refresh=lambda: [adapter.plan_install(target.id)])
+    match = Match(target.source, target.id, target.scope)
+    if not dry_run:
+        if installed(match):
+            label = "Flathub" if target.scope else "Pacman/AUR"
+            ui.line("muted", f"–  Уже установлено · {target.id} ({label})")
+            return 0
+        ui.line("accent", f"→  Начинаю установку из {target.source}…")
+
+    def verify():
+        if not installed(match):
+            raise Unavailable(f"Установка не подтверждена · {target.id}")
+
+    code = perform(ui, [plan], dry_run, name=target.id, confirm=False, verify=verify)
+    if not code and not dry_run:
+        ui.line("ok", f"✓  Установлено · {target.id}")
+    return code
 
 
 class Parser(argparse.ArgumentParser):
@@ -91,26 +101,58 @@ def parse(argv):
     args = argv[1:]
     if name in COMMANDS:
         args = [COMMANDS[name], *args]
-    if not args or args in (["-h"], ["--help"], ["help"]):
+    if not args:
         return "--help", None
     action, *rest = args
+    action = COMMANDS.get(action, action)
+    if not rest and action in ("-h", "--help", "help"):
+        return "--help", None
+    if not rest and action in ("-V", "--version", "version"):
+        return "--version", None
     if action == "gui":
         return action, rest
-    if action not in COMMANDS.values() or action == "--help":
+    if action not in {*COMMANDS.values(), "install-deb", "refresh"} or action.startswith("-"):
         raise ValueError("Неизвестная команда. Выполни «помощь».")
     parser = Parser(add_help=False, allow_abbrev=False)
     if action in ("install", "search", "remove"):
         parser.add_argument("term")
-    if action in ("install", "remove"):
+    if action in ("install", "search", "list", "remove", "update", "clean"):
         group = parser.add_mutually_exclusive_group()
-        for src in SOURCES:
+        for src in (*SOURCES, "APT"):
             group.add_argument("--" + src.lower(), dest="source", action="store_const", const=src)
+        if action != "clean":
+            group = parser.add_mutually_exclusive_group()
+            for scope in ("--user", "--system"):
+                group.add_argument(scope, dest="scope", action="store_const", const=scope)
+    if action == "install-deb":
+        parser.add_argument("path")
+    if action in ("drivers", "history", "backup"):
+        translations = {"найти": "detect", "список": "list", "статус": "status",
+                        "установить": "install", "показать": "show", "экспорт": "export",
+                        "пакеты": "export-packages", "настройки": "export-config",
+                        "проверить": "preview", "восстановить": "restore", "снимки": "snapshots"}
+        choices, default = {
+            "drivers": (("list", "detect", "status", "install"), "status"),
+            "history": (("list", "show", "export"), "list"),
+            "backup": (("export-packages", "export-config", "preview", "restore", "snapshots"), "snapshots")
+        }[action]
+        if rest:
+            rest[0] = translations.get(rest[0], rest[0])
+        parser.add_argument("command", choices=choices, nargs="?", default=default)
+        if action == "drivers":
+            parser.add_argument("--pci", default="")
+            for flag in ("vulkan", "multilib", "firmware"):
+                parser.add_argument("--" + flag, action="store_true")
+        else:
+            parser.add_argument("path", nargs="?")
+    if action not in ("search", "list", "doctor"):
         parser.add_argument("--dry-run", action="store_true")
-    if action == "remove":
-        group = parser.add_mutually_exclusive_group()
-        for scope in ("--user", "--system"):
-            group.add_argument(scope, dest="scope", action="store_const", const=scope)
     options = parser.parse_args(rest)
+    if action in ("history", "backup"):
+        if options.command in ("show", "export", "preview", "restore") and not options.path:
+            raise ValueError("Укажи ID или путь к файлу.")
+        if options.command in ("list", "snapshots") and options.path:
+            raise ValueError("Лишний аргумент.")
     if hasattr(options, "term"):
         term = options.term
         if not term or term != term.strip() or term.startswith("-") or not term.isprintable():
@@ -123,6 +165,9 @@ def main(argv=None):
     action = None
     try:
         action, options = parse(sys.argv if argv is None else argv)
+        if action == "--version":
+            ui.line("text", f"NEBRYX {__version__}")
+            return 0
         if action != "--help" and os.geteuid() == 0:
             raise ValueError("Запусти NEBRYX от обычного пользователя.")
         if action == "gui":
@@ -131,6 +176,9 @@ def main(argv=None):
             except ModuleNotFoundError as exc:
                 raise Unavailable(f"Для GUI нужен пакет nebryx-gui ({exc.name}).") from exc
             return run(options)
+        if action in ("install", "remove", "search", "update", "list", "doctor", "clean"):
+            if not platform.detect().native:
+                ui.line("warn", "! Системный менеджер не поддерживается или недоступен.")
         if action == "install":
             return install(ui, **vars(options))
         from .operations import dispatch

@@ -30,3 +30,16 @@ The clean Arch container returned 171 installed packages and correctly warned
 about missing sync databases. In a Debian 13 build container an interrupted
 dpkg configuration blocked a simulated install as intended. Repeat on a
 clean image after preparing build dependencies. Next, unified CLI and execution.
+
+## D · CLI and execution
+
+A second kit supplied during development was compared byte for byte with the
+first. SHA-256 `0df27fc70e9a25691aa58f70837bc7c452a5f992cf8a2691eefd68630bb8c44b`.
+All files in design/nebryx3 match it. No first-kit-only work was present.
+
+Integrated the CLI with source-aware inventory, native plans, update and clean
+confirmation, XDG storage, journal and read-only host diagnostics. Added
+Russian entry points, scoped Flatpak and detailed help. Kept the PTY and
+existing 2.0 terminal output fixtures. Staged-tree test suite passed. A clean
+Debian 13 container resolved firefox-esr via trixie-security, simulated 122
+changes and blocked removal of bash. Next, driver policy and fixtures.
