@@ -1,0 +1,31 @@
+pkgbase = nebryx
+	pkgdesc = Linux package management, hardware checks and system diagnostics
+	pkgver = 3.0.0
+	pkgrel = 1
+	url = https://github.com/vakarman-dev/NEBRYX
+	arch = any
+	license = MIT
+	makedepends = python>=3.11
+	options = !debug
+
+pkgname = nebryx
+	depends = python>=3.11
+	depends = pacman
+	depends = sudo
+	optdepends = yay: interactive AUR builds
+	optdepends = paru: alternative AUR helper
+	optdepends = pacman-contrib: paccache cache previews and cleanup
+	optdepends = flatpak: manage apps by scope
+	optdepends = pciutils: PCI device names
+	optdepends = dkms: module checks
+	optdepends = mokutil: Secure Boot checks
+	optdepends = nebryx-gui: Qt interface
+
+pkgname = nebryx-gui
+	pkgdesc = NEBRYX graphical system center
+	depends = nebryx=3.0.0-1
+	depends = pyside6
+	depends = qt6-svg
+	optdepends = noto-fonts: UI typeface
+	optdepends = xterm: interactive package prompts
+	optdepends = konsole: alternative terminal for package prompts

@@ -1,0 +1,6 @@
+nebryx_gui/*.py usr/lib/nebryx/nebryx_gui
+design/nebryx3/assets usr/lib/nebryx/design/nebryx3
+design/nebryx3/assets/brand/nebryx.svg usr/share/icons/hicolor/scalable/apps
+design/nebryx3/assets/brand/nebryx.png usr/share/icons/hicolor/512x512/apps
+packaging/nebryx.desktop usr/share/applications
+packaging/nebryx-gui usr/bin

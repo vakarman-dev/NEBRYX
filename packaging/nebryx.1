@@ -1,0 +1,104 @@
+.TH NEBRYX 1 "December 2026" "NEBRYX 3.0.0" "User Commands"
+.SH NAME
+nebryx \- inspect Linux packages, preview updates and review hardware
+.SH SYNOPSIS
+.B nebryx
+.I command
+.RI [ arguments ]
+.RI [ options ]
+.SH DESCRIPTION
+Run NEBRYX as an ordinary user.
+It selects native managers using the installed tools and the OS identifier.
+Only the manager requests elevated privileges.
+Read its final transaction before accepting.
+.SH COMMANDS
+.TP
+.BI "search " term
+Search enabled sources. Use an exact name or application ID for installation.
+.TP
+.B list
+Read installed packages and applications locally.
+.TP
+.BI "install " id
+Install a single package.
+.TP
+.BI "install-deb " file
+Simulate a local Debian package and request confirmation.
+Only use trusted files. Package scripts can run as root.
+.TP
+.BI "remove " id
+Remove a single installed package.
+.TP
+.B refresh
+Refresh APT indexes explicitly.
+.TP
+.B update
+Preview and confirm a normal APT upgrade or a complete Arch update,
+and Flatpak updates in the selected scopes.
+.TP
+.B clean
+Estimate cache sizes and ask before cleaning.
+.TP
+.B doctor
+Run read-only diagnostics.
+.TP
+.B drivers detect | list | status
+Inspect hardware, candidate drivers or currently loaded modules.
+Optional checks include
+.BR \-\-firmware ", " \-\-vulkan " and " \-\-multilib .
+.TP
+.B drivers install
+Review a driver plan. Select a GPU with
+.BI "\-\-pci " address .
+Unverified combinations can block installation.
+Check the loaded module again after a manual reboot.
+.TP
+.B history list
+Inspect recent plans and operations.
+Use
+.BI "history show " ID
+or
+.BI "history export " file
+for details, JSON (.json) or text.
+.TP
+.B backup export-packages | export-config
+Write a package inventory or settings file. An optional path follows the action.
+.TP
+.B backup snapshots
+Check for evidence of configured snapshots.
+.TP
+.BI "backup preview | restore " file
+Validate a backup or review a restore plan for missing packages or settings.
+Version rollback and boot recovery are outside its scope.
+.TP
+.B gui
+Open the optional matching nebryx-gui package.
+.SH OPTIONS
+.TP
+.B \-\-apt | \-\-pacman | \-\-aur | \-\-flathub
+Choose one source. AUR builds require yay or paru. Inspect the PKGBUILD.
+.TP
+.B \-\-user | \-\-system
+Choose a Flatpak scope.
+.TP
+.B \-\-dry\-run
+Preview changes without applying them. A local journal entry may be written.
+.TP
+.B \-\-help
+List commands and Russian aliases.
+.TP
+.B \-\-version
+Show the version.
+.SH FILES
+Settings use $XDG_CONFIG_HOME/nebryx (default ~/.config/nebryx).
+History uses $XDG_STATE_HOME/nebryx (default ~/.local/state/nebryx).
+.SH ENVIRONMENT
+Set NO_COLOR to disable terminal colors.
+.SH EXIT STATUS
+0 on success, 1 for failed or incomplete queries or operations,
+2 for invalid usage, 130 on cancellation.
+.SH SEE ALSO
+.BR apt-get (8),
+.BR dpkg (1),
+.BR flatpak (1),
+.BR pacman (8)

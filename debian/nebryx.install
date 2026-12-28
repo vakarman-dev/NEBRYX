@@ -1,0 +1,3 @@
+nebryx usr/lib/nebryx
+nebryx_cli/*.py usr/lib/nebryx/nebryx_cli
+assets/theme.json usr/lib/nebryx/assets

@@ -67,3 +67,14 @@ on Debian 13 under Xvfb (X11) and Weston (Wayland headless). A lost Esc event
 when Xvfb lacked a window manager was reproduced and fixed. Native package
 prompts stay in a terminal and the GUI consumes the CLI exit status. Next,
 distribution packages and independent regression checks.
+
+## H · Packaging
+
+Built both split packages in each isolated container from the Git index as
+user builder. Debian 13 ran all 145 tests. The Arch base-devel image ran 137
+and skipped eight Qt tests. Installed both DEBs and the Arch CLI inside the
+containers. Validated Debian applications on Xvfb and headless Weston, tested
+the terminal handoff with an APT dry run and read a real Arch inventory.
+The full Lintian report identified 12 non-ASCII names under /usr/bin, the
+required Russian command aliases. CI exempts that tag alone. Next, independent
+regression fixes, clean rebuild, checksum and handover.

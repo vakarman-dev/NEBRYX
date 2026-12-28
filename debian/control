@@ -1,0 +1,28 @@
+Source: nebryx
+Section: admin
+Priority: optional
+Maintainer: vakarman-dev <vakarman-dev@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), python3 (>= 3.11)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/vakarman-dev/NEBRYX
+Vcs-Git: https://github.com/vakarman-dev/NEBRYX.git
+Vcs-Browser: https://github.com/vakarman-dev/NEBRYX
+
+Package: nebryx
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.11), apt, sudo
+Suggests: nebryx-gui, flatpak, pciutils, dkms, mokutil
+Description: command-line package and hardware management for Linux
+ Inspect installed packages, preview native transactions, diagnose system
+ issues, check graphics drivers and export local inventories. The command
+ line works independently of the optional Qt interface.
+
+Package: nebryx-gui
+Architecture: all
+Depends: ${misc:Depends}, nebryx (= ${binary:Version}),
+ python3-pyside6.qtwidgets, python3-pyside6.qtsvg, qt6-svg-plugins
+Recommends: qt6-wayland, x-terminal-emulator, fonts-noto-core
+Description: graphical system center for NEBRYX
+ Review packages, updates, drivers, diagnostics, history and backups in a
+ Qt 6 desktop interface. Native package manager prompts open in a terminal.

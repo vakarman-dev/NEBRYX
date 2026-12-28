@@ -1,0 +1,11 @@
+#!/usr/bin/make -f
+export LC_ALL = C.UTF-8
+export QT_QPA_PLATFORM = offscreen
+
+%:
+	dh $@
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	python3 -B -m unittest discover
+endif

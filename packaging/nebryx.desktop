@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=NEBRYX
+GenericName=System Center
+GenericName[ru]=Центр управления системой
+Comment=Review packages, updates, hardware and diagnostics
+Comment[ru]=Управление пакетами, обновлениями и драйверами, диагностика системы
+Exec=nebryx-gui
+TryExec=nebryx-gui
+Icon=nebryx
+Terminal=false
+Categories=Settings;PackageManager;
+Keywords=Linux;Packages;Drivers;Updates;Backup;
+Keywords[ru]=Linux;Пакеты;Драйверы;Обновления;Резервная копия;

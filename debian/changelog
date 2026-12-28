@@ -1,0 +1,6 @@
+nebryx (3.0.0) unstable; urgency=medium
+
+  * Add Debian package management, hardware checks and local inventories.
+  * Split the command line and optional PySide6 desktop interface.
+
+ -- vakarman-dev <vakarman-dev@users.noreply.github.com>  Mon, 28 Dec 2026 10:00:00 +0000

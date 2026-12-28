@@ -1,0 +1,89 @@
+name: Linux packages
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }} · CLI and GUI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: debian
+            image: debian:13
+          - os: arch
+            image: archlinux:base-devel
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      LC_ALL: C.UTF-8
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Install build dependencies in the disposable container
+        run: |
+          if [[ "${{ matrix.os }}" == debian ]]; then
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              ca-certificates git build-essential debhelper fakeroot python3 sudo \
+              python3-pyside6.qtwidgets python3-pyside6.qtsvg python3-pyside6.qttest qt6-svg-plugins qt6-wayland \
+              desktop-file-utils lintian fonts-dejavu-core xvfb xauth
+          else
+            pacman -Syu --noconfirm --needed git python pyside6 qt6-svg sudo \
+              desktop-file-utils ttf-dejavu
+          fi
+          useradd --create-home builder
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy project into a private, unprivileged build directory
+        run: |
+          install -d -o builder -g builder /home/builder/project /home/builder/out
+          tar --exclude=.git -cf - . | runuser -u builder -- tar -C /home/builder/project -xf -
+      - name: Check CLI, Qt and native package reads, then build
+        run: |
+          runuser -u builder -- env HOME=/home/builder bash -euo pipefail <<'BUILD'
+          cd /home/builder/project
+          desktop-file-validate packaging/nebryx.desktop
+          python3 -B -S ./nebryx --help
+          python3 -B -c 'from PySide6.QtWidgets import QApplication'
+          ./nebryx list > /dev/null
+          if [[ "${{ matrix.os }}" == debian ]]; then
+            ./nebryx install bash --apt --dry-run
+            QT_QPA_PLATFORM=xcb xvfb-run -a python3 -B -m unittest tests.test_gui
+            QT_QPA_PLATFORM=xcb xvfb-run -a python3 -B -m tests.desktop_smoke
+            dpkg-buildpackage -us -uc -b
+            # Keep the Cyrillic compatibility aliases. Check all other tags.
+            lintian --suppress-tags file-name-in-PATH-is-not-ASCII ../*.changes
+            cp ../*.deb ../out/
+            for package in ../out/*.deb; do dpkg-deb -x "$package" ../staged; done
+          else
+            ./nebryx install bash --pacman --dry-run
+            makepkg --printsrcinfo | diff -u .SRCINFO -
+            makepkg
+            cp ./*.pkg.tar.zst ../out/
+            mkdir ../staged
+            for package in ../out/*.pkg.tar.zst; do bsdtar -xf "$package" -C ../staged; done
+          fi
+          cd ../staged
+          usr/bin/nebryx --version
+          usr/bin/помощь > /dev/null
+          test -f usr/lib/nebryx/design/nebryx3/assets/theme-tokens.json
+          PYTHONPATH="$PWD/usr/lib/nebryx" python3 -B -c 'from nebryx_gui.app import Window'
+          cd ../out
+          sha256sum ./* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          BUILD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nebryx-${{ matrix.os }}
+          path: /home/builder/out/
+          if-no-files-found: error
