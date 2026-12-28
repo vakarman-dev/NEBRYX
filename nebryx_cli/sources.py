@@ -2,7 +2,9 @@
 from dataclasses import dataclass
 import http.client
 import json
+import os
 import re
+import shutil
 import subprocess
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -19,6 +21,19 @@ class Unavailable(Exception):
     pass
 
 
+def helper() -> str | None:
+    return next((cmd for cmd in ("yay", "paru") if shutil.which(cmd)), None)
+
+
+def require_helper() -> str:
+    if os.geteuid() == 0:
+        raise Unavailable("Не запускай AUR helper от root.")
+    command = helper()
+    if not command:
+        raise Unavailable("Для установки и обновления AUR нужен yay или paru.")
+    return command
+
+
 @dataclass(frozen=True)
 class Match:
     source: str
@@ -26,17 +41,25 @@ class Match:
     scope: str = ""
 
     def install(self):
+        if self.source == "Flathub":
+            if self.scope not in SCOPES or not APP_ID.fullmatch(self.name):
+                raise Unavailable("Некорректный ID или область Flatpak.")
+            return ["flatpak", "install", self.scope, "flathub", self.name]
+        if not PACKAGE.fullmatch(self.name):
+            raise Unavailable("Некорректное имя пакета Pacman/AUR.")
         if self.source == "Pacman":
             return ["sudo", "pacman", "-S", "--needed", self.name]
         if self.source == "AUR":
-            return ["yay", "-S", "--aur", "--needed", self.name]
-        return ["flatpak", "install", self.scope, "flathub", self.name]
+            return [require_helper(), "-S", "--aur", "--needed", self.name]
+        raise Unavailable("Неизвестный источник пакетов.")
 
 
 def read(*args, timeout=20):
+    local = args in (("pacman", "-Qq"), ("pacman", "-Q"))
     try:
         proc = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, errors="replace", timeout=timeout)
+                              text=True, errors="replace", timeout=timeout,
+                              env=dict(os.environ, LC_ALL="C") if local else None)
     except FileNotFoundError:
         raise Unavailable(f"Нет утилиты {args[0]}") from None
     except subprocess.TimeoutExpired:
@@ -45,6 +68,10 @@ def read(*args, timeout=20):
         raise Unavailable(str(exc)) from exc
     # pacman -Slq can exit successfully with warnings about missing databases.
     warning = proc.stderr.strip()
+    if local:
+        # Pacman 7.1 also warns on -Q. Sync DBs are irrelevant for the local inventory.
+        warning = "\n".join(line for line in warning.splitlines() if not re.fullmatch(
+            r"warning: database file for '[^']+' does not exist \(use '-Sy' to download\)", line))
     if proc.returncode or warning:
         raise Unavailable(warning or f"{args[0]} завершился с кодом {proc.returncode}")
     return proc.stdout.splitlines()
@@ -93,11 +120,13 @@ def aur_names(term, partial=False):
     return {item["Name"] for item in aur_rpc(term, partial)}
 
 
-def flathub_scope():
-    for scope in SCOPES:
+def flathub_scope(requested=""):
+    if requested and requested not in SCOPES:
+        raise ValueError("Укажи область Flatpak --user или --system.")
+    for scope in ((requested,) if requested else SCOPES):
         if "flathub" in read("flatpak", "remotes", scope, "--columns=name"):
             return scope
-    raise Unavailable("Не настроен Flathub")
+    raise Unavailable(f"Не настроен Flathub {requested}".rstrip())
 
 
 def flatpak_apps(scope, remote=False, cached=False):
@@ -119,18 +148,24 @@ def flatpak_apps(scope, remote=False, cached=False):
     return apps
 
 
+def flathub_matches(scope, term, partial):
+    apps = flatpak_apps(scope, remote=True)
+    key = term.casefold()
+    if partial:
+        return {app: title for app, title in apps
+                if key in app.casefold() or key in title.casefold()}
+    ids = {app: title for app, title in apps if app.casefold() == key}
+    return ids or {app: title for app, title in apps if title.casefold() == key}
+
+
 def matches(source, term, partial=False):
     key = term.casefold()
     if source == "Flathub":
         scope = flathub_scope()
-        apps = flatpak_apps(scope, remote=True)
-        if partial:
-            ids = {app for app, title in apps if key in app.casefold() or key in title.casefold()}
-        else:
-            ids = {app for app, _ in apps if app.casefold() == key}
-            if not ids:
-                ids = {app for app, title in apps if title.casefold() == key}
+        ids = flathub_matches(scope, term, partial)
         return [Match(source, name, scope) for name in sorted(ids)]
+    if source not in ("Pacman", "AUR"):
+        raise Unavailable("Неизвестный источник пакетов.")
     names = pacman_names() if source == "Pacman" else aur_names(term, partial)
     return [Match(source, name) for name in sorted(names)
             if (key in name.casefold() if partial else key == name.casefold())]

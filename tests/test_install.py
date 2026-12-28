@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -44,6 +45,11 @@ class Sandbox(unittest.TestCase):
             (cli.runner, "run", self.manager), (subprocess, "Popen", self.unexpected),
         ]:
             stack.enter_context(patch.object(obj, attr, mock))
+        # Simulate the same Arch workstation on every CI host and isolate its state.
+        home = stack.enter_context(tempfile.TemporaryDirectory())
+        stack.enter_context(patch.dict("os.environ", {"XDG_STATE_HOME": home, "XDG_CONFIG_HOME": home}))
+        stack.enter_context(patch("platform.freedesktop_os_release", return_value={"ID": "arch"}))
+        stack.enter_context(patch("shutil.which", return_value="/usr/bin/test"))
         stack.enter_context(patch("builtins.input", self.prompt))
         stack.enter_context(patch.dict("os.environ", {"TERM": "xterm-256color", "COLUMNS": "80"}))
         cli.os.environ.pop("NO_COLOR", None)

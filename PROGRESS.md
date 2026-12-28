@@ -20,3 +20,13 @@ Explicit distro ID plus native executables, optional Flatpak, typed immutable
 package references, changes, plans and operation results. 69 tests passed
 including Arch/CachyOS, Debian/Velune and unsupported host fixtures. Next,
 native adapters, query error handling and simulation.
+
+## C · Providers
+
+96 tests passed with simulated managers and isolated XDG paths. The original
+Arch fixture now supplies its distro ID and helper availability on all hosts.
+The host's dpkg database and a simulated local DEB were read without root.
+The clean Arch container returned 171 installed packages and correctly warned
+about missing sync databases. In a Debian 13 build container an interrupted
+dpkg configuration blocked a simulated install as intended. Repeat on a
+clean image after preparing build dependencies. Next, unified CLI and execution.
