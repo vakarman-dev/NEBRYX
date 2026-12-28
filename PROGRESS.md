@@ -13,3 +13,10 @@ Baseline on Debian 13 as uid 1000, `python3 -B -m unittest discover` passed
 62 tests before changes. Added four regression checks for offline CLI import,
 single target, unsafe Flatpak ID and query timeout. Next, implement platform
 detection and a common provider and transaction model.
+
+## B · Core
+
+Explicit distro ID plus native executables, optional Flatpak, typed immutable
+package references, changes, plans and operation results. 69 tests passed
+including Arch/CachyOS, Debian/Velune and unsupported host fixtures. Next,
+native adapters, query error handling and simulation.
