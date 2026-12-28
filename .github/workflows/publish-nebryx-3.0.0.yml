@@ -1,0 +1,99 @@
+name: Publish tested NEBRYX 3.0.0 packages
+on:
+  push:
+    branches:
+      - release/nebryx-3.0.0
+    paths:
+      - .github/workflows/publish-nebryx-3.0.0.yml
+
+permissions: {}
+concurrency:
+  group: nebryx-release-3.0.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'vakarman-dev/NEBRYX' && github.ref == 'refs/heads/release/nebryx-3.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: vakarman-dev/NEBRYX
+      SOURCE_SHA: c7416ad73bc14ec4b0ae7dd1df35ca169b81ec5a
+      RUN_ID: '52386728998'
+    steps:
+      - name: Fetch and verify the exact successful build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$SOURCE_SHA" '.head_sha == $sha and .conclusion == "success" and .head_branch == "feature/nebryx-3"'
+          mkdir debian arch cli gui
+          gh api "repos/$GH_REPO/actions/artifacts/18088851172/zip" > debian.zip
+          gh api "repos/$GH_REPO/actions/artifacts/18088771145/zip" > arch.zip
+          printf '%s\n' 'a7068e7ccc35eb25a0afae650071e6bcdea2f90f504bf8066d8997bd0f762af7  debian.zip' '4e282d88ad313eaf437261d65c439f82b54d4ee3702c72a6a92712abb380125d  arch.zip' | sha256sum -c -
+          unzip -q debian.zip -d debian
+          unzip -q arch.zip -d arch
+          (cd debian && sha256sum -c SHA256SUMS)
+          (cd arch && sha256sum -c SHA256SUMS)
+          cp debian/nebryx_3.0.0_all.deb arch/nebryx-3.0.0-1-any.pkg.tar.zst cli/
+          cp debian/nebryx-gui_3.0.0_all.deb arch/nebryx-gui-3.0.0-1-any.pkg.tar.zst gui/
+          (cd cli && sha256sum ./*.deb ./*.pkg.tar.zst | sed 's@  ./@  @' > SHA256SUMS && sha256sum -c SHA256SUMS)
+          (cd gui && sha256sum ./*.deb ./*.pkg.tar.zst | sed 's@  ./@  @' > SHA256SUMS && sha256sum -c SHA256SUMS)
+          dpkg-deb -f cli/nebryx_3.0.0_all.deb Package Version
+          dpkg-deb -f gui/nebryx-gui_3.0.0_all.deb Package Version
+      - name: Create, verify, then publish the two releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          for tag in v3.0.0-cli v3.0.0-gui; do
+            if gh release view "$tag" > /dev/null 2>&1; then
+              echo "Release already exists: $tag. No overwrite." >&2
+              exit 1
+            fi
+            if gh api "repos/$GH_REPO/git/ref/tags/$tag" > /dev/null 2>&1; then
+              echo "Tag already exists: $tag. No overwrite." >&2
+              exit 1
+            fi
+          done
+          cat > cli-notes.md <<'NOTES'
+          NEBRYX 3.0.0 Universal Update — CLI
+
+          - Debian 13 / Velune OS: APT and local DEB packages.
+          - Arch Linux / CachyOS: Pacman, AUR and Flatpak.
+          - Russian and English commands, preview and confirmation, driver diagnostics, local history and backups.
+          - Download the package matching your distribution, plus SHA256SUMS, and verify in the same folder with `sha256sum -c SHA256SUMS`.
+
+          Debian: `sudo apt-get install ./nebryx_3.0.0_all.deb`
+          Arch: `sudo pacman -U ./nebryx-3.0.0-1-any.pkg.tar.zst`
+
+          Русский: универсальная консольная версия. Сначала проверьте контрольные суммы и выберите пакет своего дистрибутива.
+
+          Built from the exact tested source commit; [CI run](https://github.com/vakarman-dev/NEBRYX/actions/runs/52386728998) passed 160 tests on each distribution. Container verification is not a physical GPU/CachyOS test. Actual third-party AUR/Flathub transactions were not tested. No AUR publication.
+          NOTES
+          cat > gui-notes.md <<'NOTES'
+          NEBRYX 3.0.0 Universal Update — GUI
+
+          Qt/PySide6 desktop interface with eight screens, English/Russian, system/light/dark themes, package previews and native terminal prompts. Requires the matching [CLI 3.0.0](https://github.com/vakarman-dev/NEBRYX/releases/tag/v3.0.0-cli).
+
+          Download both matching distribution packages and verify their respective SHA256SUMS separately.
+          Debian: `sudo apt-get install ./nebryx_3.0.0_all.deb ./nebryx-gui_3.0.0_all.deb`
+          Arch: `sudo pacman -U ./nebryx-3.0.0-1-any.pkg.tar.zst ./nebryx-gui-3.0.0-1-any.pkg.tar.zst`
+          Launch: `nebryx gui` (never with sudo).
+
+          Русский: графическая версия, требуется CLI той же версии. Используйте пакеты для своего дистрибутива.
+
+          [CI run](https://github.com/vakarman-dev/NEBRYX/actions/runs/52386728998): 160 tests per distribution and all eight screens tested in installed copies. Real GPU and booted CachyOS/Velune verification remains outstanding.
+          NOTES
+          gh release create v3.0.0-cli cli/* --draft --target "$SOURCE_SHA" --title "NEBRYX CLI 3.0.0" --notes-file cli-notes.md
+          gh release create v3.0.0-gui gui/* --draft --target "$SOURCE_SHA" --title "NEBRYX GUI 3.0.0" --notes-file gui-notes.md
+          gh release view v3.0.0-cli --json isDraft,assets,targetCommitish | jq -e --arg sha "$SOURCE_SHA" '.isDraft and .targetCommitish == $sha and ([.assets[].name]|sort) == (["SHA256SUMS","nebryx_3.0.0_all.deb","nebryx-3.0.0-1-any.pkg.tar.zst"]|sort)'
+          gh release view v3.0.0-gui --json isDraft,assets,targetCommitish | jq -e --arg sha "$SOURCE_SHA" '.isDraft and .targetCommitish == $sha and ([.assets[].name]|sort) == (["SHA256SUMS","nebryx-gui_3.0.0_all.deb","nebryx-gui-3.0.0-1-any.pkg.tar.zst"]|sort)'
+          gh release edit v3.0.0-cli --draft=false --latest
+          gh release edit v3.0.0-gui --draft=false --latest=false
+          for tag in v3.0.0-cli v3.0.0-gui; do
+            gh release view "$tag" --json isDraft,url,assets | jq -e 'select(.isDraft == false and (.assets | length == 3))'
+            gh api "repos/$GH_REPO/git/ref/tags/$tag" | jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha'
+          done
