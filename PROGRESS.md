@@ -91,3 +91,8 @@ AUR review requirement. All 160 tests passed with Qt. Both initial GitHub
 Actions builds passed. The updated workflow additionally installs the packages
 inside its disposable jobs. Final verification and limitations are recorded
 in docs/REPORT.md.
+
+Final package verification for `c7416ad` passed on both GitHub Actions jobs
+including installed CLI and Qt checks. See [the report](docs/REPORT.md) for
+commands, local artifact hashes, limitations and installation instructions.
+No release, tag, AUR submission or merge was performed.
