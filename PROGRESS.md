@@ -51,3 +51,10 @@ reported no GPU in the development container. An unverified install plan was
 refused. No host drivers changed. First-time NVIDIA kernel module setup is
 manual when exact DKMS compatibility cannot be established. Next, backup
 validation, recovery plans and system integration.
+
+## F · System services
+
+Staged-tree suite passed. Checked typed backup exports, private files,
+confirmation, migration, partial failures, retention and redaction. Read and
+previewed a 1,442-package Debian inventory. Snapshots require positive
+evidence and are never created or applied automatically. Next, Qt testing.
